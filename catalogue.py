@@ -85,6 +85,7 @@ def application(environ, start_response):
 <html lang="fr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Catalogue MP3 · Maxxie 432 Hz</title><link rel="stylesheet" href="/style.css">
+<link rel="icon" href="/favicon.ico" type="image/x-icon">
 </head><body><main>
 <header><p>Maxxie 432 Hz</p><h1>Catalogue MP3</h1>
 <p>Choisissez un morceau pour l’ouvrir dans Telegram.</p>{account_markup(environ)}</header>

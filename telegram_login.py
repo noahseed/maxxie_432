@@ -82,6 +82,7 @@ def auth(environ, start_response):
         html = f"""<!doctype html><html lang="fr"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Connexion Telegram</title><link rel="stylesheet" href="/style.css">
+<link rel="icon" href="/favicon.ico" type="image/x-icon">
 <main><h1>Connexion Telegram</h1><p id="status" role="status"></p>
 <script async src="https://telegram.org/js/telegram-widget.js?22"
  data-telegram-login="Maxxie_432Hz_Bot" data-size="large" data-auth-url="{escape(url)}"></script>
