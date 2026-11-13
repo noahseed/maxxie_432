@@ -8,7 +8,7 @@ import secrets
 import time
 from html import escape
 from http.cookies import SimpleCookie
-from urllib.parse import parse_qs, urlencode
+from urllib.parse import parse_qs
 
 
 CALLBACK = "https://maxxie432.rondeau-cameira.fr/auth/callback"
@@ -77,56 +77,31 @@ def auth(environ, start_response):
             return respond("403 Forbidden")
         return redirect("/", cookie(session_cookie, "", 0))
     if path == "/" and method == "GET":
-        previous_flow = read(environ, flow_cookie)
-        state = parse_qs(environ["QUERY_STRING"][:2048]).get("telegram_return", [""])[0]
-        returning = bool(previous_flow and hmac.compare_digest(state.encode(), previous_flow.encode()))
-        flow = previous_flow if returning else secrets.token_urlsafe(32)
-        site = CALLBACK.split("/auth/")[0]
-        url = "https://oauth.telegram.org/auth?" + urlencode({
-            "bot_id": int(BOT_ID), "origin": site, "lang": "fr",
-            "return_to": site + "/?telegram_return=" + flow,
-        })
+        flow = secrets.token_urlsafe(32)
+        url = CALLBACK + "?state=" + flow
         html = f"""<!doctype html><html lang="fr"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Connexion Telegram</title><link rel="stylesheet" href="/style.css">
 <main><h1>Connexion Telegram</h1><p id="status" role="status"></p>
-<a id="login" href="{escape(url)}">Continuer avec Telegram</a>
-<form id="callback" action="/auth/callback" method="post"><input type="hidden" name="telegram_user"></form>
-<p><a href="/">Retour au catalogue</a></p></main>
-<script>
-const fragment = new URLSearchParams(location.hash.slice(1));
-if (fragment.has("tgAuthResult")) {{
-    history.replaceState(null, "", "/");
-    try {{
-        if (!{str(returning).lower()}) throw new Error("expired flow");
-        const encoded = fragment.get("tgAuthResult").replace(/-/g, "+").replace(/_/g, "/");
-        const bytes = Uint8Array.from(atob(encoded), character => character.charCodeAt(0));
-        const user = JSON.parse(new TextDecoder().decode(bytes));
-        if (!user?.hash) throw new Error("missing signature");
-        const form = document.getElementById("callback");
-        form.elements.telegram_user.value = JSON.stringify(user);
-        form.submit();
-    }} catch {{
-        document.getElementById("status").textContent = "Le retour Telegram est invalide ou expiré. Réessayez.";
-    }}
-}}
-</script></html>"""
+<script async src="https://telegram.org/js/telegram-widget.js?22"
+ data-telegram-login="Maxxie_432Hz_Bot" data-size="large" data-auth-url="{escape(url)}"></script>
+</main></html>"""
         start_response("200 OK", [("Cache-Control", "no-store"),
                                   ("Content-Type", "text/html; charset=utf-8"),
                                   seal(flow_cookie, flow, 600)])
         return [html.encode()]
-    if path != "/auth/callback" or method != "POST":
+    if path != "/auth/callback" or method != "GET":
         return respond("404 Not Found")
     clear_flow = cookie(flow_cookie, "", 0)
     flow = read(environ, flow_cookie)
-    length = environ.get("CONTENT_LENGTH", "")
-    if environ.get("HTTP_ORIGIN") != CALLBACK.split("/auth/")[0]:
-        return respond("403 Forbidden")
-    if not flow or not length.isascii() or not length.isdecimal() or len(length) > 5 or int(length) > 16384:
+    params = parse_qs(environ["QUERY_STRING"][:8192], keep_blank_values=True)
+    state = params.pop("state", [""])
+    if not flow or len(state) != 1 or not hmac.compare_digest(state[0].encode(), flow.encode()):
         return respond("400 Bad Request", [clear_flow], "Connexion expirée. Revenez au catalogue pour réessayer.")
     try:
-        params = parse_qs(environ["wsgi.input"].read(int(length)).decode())
-        user = json.loads(params["telegram_user"][0])
+        if any(len(values) != 1 for values in params.values()):
+            raise ValueError
+        user = {key: values[0] for key, values in params.items()}
         fields = {"id", "first_name", "last_name", "username", "photo_url", "auth_date"}
         signature = user.pop("hash")
         if not user.keys() <= fields or not isinstance(signature, str):
