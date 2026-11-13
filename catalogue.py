@@ -41,8 +41,7 @@ def application(environ, start_response):
         start_response("404 Not Found", [("Content-Type", "text/plain; charset=utf-8")])
         return [b"Page introuvable"]
     if not authenticated(environ):
-        login = dict(environ, QUERY_STRING="connexion=telegram")
-        return auth(login, start_response)
+        return auth(environ, start_response)
     params = parse_qs(environ["QUERY_STRING"][:2048])
     query = params.get("q", [""])[0][:160].strip()
     requested_page = params.get("page", ["1"])[0]

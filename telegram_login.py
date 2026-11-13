@@ -6,8 +6,9 @@ import json
 import os
 import secrets
 import time
+from html import escape
 from http.cookies import SimpleCookie
-from urllib.parse import parse_qs
+from urllib.parse import parse_qs, urlencode
 
 
 CALLBACK = "https://maxxie432.rondeau-cameira.fr/auth/callback"
@@ -76,27 +77,39 @@ def auth(environ, start_response):
             return respond("403 Forbidden")
         return redirect("/", cookie(session_cookie, "", 0))
     if path == "/" and method == "GET":
-        flow = secrets.token_urlsafe(32)
+        previous_flow = read(environ, flow_cookie)
+        state = parse_qs(environ["QUERY_STRING"][:2048]).get("telegram_return", [""])[0]
+        returning = bool(previous_flow and hmac.compare_digest(state.encode(), previous_flow.encode()))
+        flow = previous_flow if returning else secrets.token_urlsafe(32)
+        site = CALLBACK.split("/auth/")[0]
+        url = "https://oauth.telegram.org/auth?" + urlencode({
+            "bot_id": int(BOT_ID), "origin": site, "lang": "fr",
+            "return_to": site + "/?telegram_return=" + flow,
+        })
         html = f"""<!doctype html><html lang="fr"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Connexion Telegram</title><link rel="stylesheet" href="/style.css">
 <main><h1>Connexion Telegram</h1><p id="status" role="status"></p>
-<button id="login" type="button">Continuer avec Telegram</button>
+<a id="login" href="{escape(url)}">Continuer avec Telegram</a>
 <form id="callback" action="/auth/callback" method="post"><input type="hidden" name="telegram_user"></form>
 <p><a href="/">Retour au catalogue</a></p></main>
-<script src="https://telegram.org/js/telegram-widget.js?22"></script>
 <script>
-document.getElementById("login").onclick = () => {{
-    Telegram.Login.auth({{bot_id: {int(BOT_ID)}}}, user => {{
-        if (!user?.hash) {{
-            document.getElementById("status").textContent = "Connexion Telegram annulée ou indisponible.";
-            return;
-        }}
+const fragment = new URLSearchParams(location.hash.slice(1));
+if (fragment.has("tgAuthResult")) {{
+    history.replaceState(null, "", "/");
+    try {{
+        if (!{str(returning).lower()}) throw new Error("expired flow");
+        const encoded = fragment.get("tgAuthResult").replace(/-/g, "+").replace(/_/g, "/");
+        const bytes = Uint8Array.from(atob(encoded), character => character.charCodeAt(0));
+        const user = JSON.parse(new TextDecoder().decode(bytes));
+        if (!user?.hash) throw new Error("missing signature");
         const form = document.getElementById("callback");
         form.elements.telegram_user.value = JSON.stringify(user);
         form.submit();
-    }});
-}};
+    }} catch {{
+        document.getElementById("status").textContent = "Le retour Telegram est invalide ou expiré. Réessayez.";
+    }}
+}}
 </script></html>"""
         start_response("200 OK", [("Cache-Control", "no-store"),
                                   ("Content-Type", "text/html; charset=utf-8"),
