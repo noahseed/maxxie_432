@@ -81,24 +81,37 @@ def auth(environ, start_response):
 <button id="login" type="button">Continuer avec Telegram</button>
 <form id="callback" action="/auth/callback" method="post"><input type="hidden" name="id_token"></form>
 <p><a href="/">Retour au catalogue</a></p></main>
-<script src="https://oauth.telegram.org/js/telegram-login.js?6"></script>
 <script>
+const telegramOrigin = "{ISSUER}";
+const authUrl = new URL("/auth", telegramOrigin);
+authUrl.search = new URLSearchParams({{
+    response_type: "post_message", client_id: "{int(CLIENT_ID)}",
+    redirect_uri: location.origin + "/", origin: location.origin,
+    scope: "openid", nonce: "{nonce}", lang: "fr"
+}});
+let popup;
 document.getElementById("login").onclick = () => {{
-    const status = document.getElementById("status");
-    if (!window.Telegram?.Login) {{
-        status.textContent = "Impossible de charger Telegram. Réessayez.";
+    popup = window.open(authUrl, "telegram_oidc_login", "popup,width=550,height=650");
+    document.getElementById("status").textContent = popup
+        ? "" : "Autorisez les fenêtres contextuelles pour ouvrir Telegram.";
+}};
+window.addEventListener("message", event => {{
+    if (!popup || event.origin !== telegramOrigin || event.source !== popup) return;
+    let data;
+    try {{
+        data = typeof event.data === "string" ? JSON.parse(event.data) : event.data;
+    }} catch {{
         return;
     }}
-    Telegram.Login.auth({{client_id: {int(CLIENT_ID)}, nonce: "{nonce}", scope: [], lang: "fr"}}, result => {{
-        if (!result?.id_token) {{
-            status.textContent = "Connexion Telegram annulée ou indisponible.";
-            return;
-        }}
-        const form = document.getElementById("callback");
-        form.elements.id_token.value = result.id_token;
-        form.submit();
-    }});
-}};
+    if (data?.event !== "auth_result") return;
+    if (typeof data.result !== "string" || !data.result || data.error) {{
+        document.getElementById("status").textContent = "Connexion Telegram annulée ou indisponible.";
+        return;
+    }}
+    const form = document.getElementById("callback");
+    form.elements.id_token.value = data.result;
+    form.submit();
+}});
 </script></html>"""
         start_response("200 OK", [("Cache-Control", "no-store"),
                                   ("Content-Type", "text/html; charset=utf-8"),
