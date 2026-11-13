@@ -5,7 +5,7 @@ from html import escape
 from urllib.parse import parse_qs, urlencode
 
 import psycopg
-from telegram_login import account_markup, auth
+from telegram_login import account_markup, auth, authenticated
 
 PAGE_SIZE = 30
 CHANNEL = os.environ.get("TELEGRAM_CHANNEL", "maxxie_432hz")
@@ -40,6 +40,9 @@ def application(environ, start_response):
     if environ["PATH_INFO"] != "/":
         start_response("404 Not Found", [("Content-Type", "text/plain; charset=utf-8")])
         return [b"Page introuvable"]
+    if not authenticated(environ):
+        login = dict(environ, QUERY_STRING="connexion=telegram")
+        return auth(login, start_response)
     params = parse_qs(environ["QUERY_STRING"][:2048])
     query = params.get("q", [""])[0][:160].strip()
     requested_page = params.get("page", ["1"])[0]
@@ -74,5 +77,6 @@ def application(environ, start_response):
 <p>{total} résultat{'s' if total != 1 else ''}</p>
 {results}{navigation}
 </main></body></html>"""
-    start_response("200 OK", [("Content-Type", "text/html; charset=utf-8")])
+    start_response("200 OK", [("Content-Type", "text/html; charset=utf-8"),
+                              ("Cache-Control", "private, no-store")])
     return [html.encode()]

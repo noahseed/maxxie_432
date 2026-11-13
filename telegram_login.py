@@ -43,10 +43,14 @@ def read(environ, name):
     return None
 
 
+def authenticated(environ):
+    return ENABLED and bool(read(environ, "__Host-maxxie-session"))
+
+
 def account_markup(environ):
     if not ENABLED:
         return ""
-    if read(environ, "__Host-maxxie-session"):
+    if authenticated(environ):
         return ('<form method="post" action="/auth/logout"><button>Se déconnecter</button></form>')
     return '<p><a href="/?connexion=telegram">Se connecter avec Telegram</a></p>'
 
