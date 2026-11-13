@@ -94,7 +94,7 @@ def application(environ, start_response):
 <button>Rechercher</button></div></form>
 <p>{total} résultat{'s' if total != 1 else ''}</p>
 {results}{navigation}
-<footer><p>© 2026 <a href="https://www.rondeau-cameira.fr" target="_blank" rel="noopener noreferrer">Sébastien Rondeau Cameira</a></p></footer>
+<footer style="text-align: center"><p>© <a href="https://www.rondeau-cameira.fr" target="_blank" rel="noopener noreferrer">2026 Sébastien Rondeau Cameira</a></p></footer>
 </main></body></html>"""
     start_response("200 OK", [("Content-Type", "text/html; charset=utf-8"),
                               ("Cache-Control", "private, no-store")])
