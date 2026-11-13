@@ -25,7 +25,7 @@ def catalogue(query, page):
         pages = max(1, (total + PAGE_SIZE - 1) // PAGE_SIZE)
         page = min(page, pages)
         rows = db.execute(
-            f"SELECT message_id, label FROM web_catalogue.tracks WHERE {where} "
+            f"SELECT message_id, label, message_id IN (SELECT message_id FROM web_catalogue.artwork) FROM web_catalogue.tracks WHERE {where} "
             "ORDER BY lower(label) COLLATE \"fr-FR-x-icu\", message_id DESC LIMIT %s OFFSET %s",
             (*words, PAGE_SIZE, (page - 1) * PAGE_SIZE),
         ).fetchall()
@@ -37,6 +37,20 @@ def application(environ, start_response):
         return auth(environ, start_response)
     if environ["PATH_INFO"].startswith("/auth/"):
         return auth(environ, start_response)
+    cover = re.fullmatch(r"/pochette/([0-9]{1,18})", environ["PATH_INFO"])
+    if cover and authenticated(environ):
+        try:
+            with psycopg.connect(DATABASE) as db:
+                row = db.execute("SELECT jpeg FROM web_catalogue.artwork WHERE message_id = %s",
+                                 (int(cover[1]),)).fetchone()
+        except psycopg.Error:
+            start_response("503 Service Unavailable", [("Cache-Control", "no-store")])
+            return [b""]
+        if row and row[0].startswith(b"\xff\xd8"):
+            start_response("200 OK", [("Content-Type", "image/jpeg"),
+                                     ("Cache-Control", "private, no-store"),
+                                     ("X-Content-Type-Options", "nosniff")])
+            return [row[0]]
     if environ["PATH_INFO"] != "/":
         start_response("404 Not Found", [("Content-Type", "text/plain; charset=utf-8")])
         return [b"Page introuvable"]
@@ -51,17 +65,22 @@ def application(environ, start_response):
     except psycopg.Error:
         start_response("503 Service Unavailable", [("Content-Type", "text/plain; charset=utf-8")])
         return ["Catalogue temporairement indisponible.".encode()]
-    entries = "".join(
-        f'<li><a href="https://t.me/{CHANNEL}/{message_id}">{escape(label)}</a></li>'
-        for message_id, label in rows
-    )
+    cards = []
+    for message_id, label, has_cover in rows:
+        cover = (f'<img src="/pochette/{message_id}" alt="" loading="lazy" decoding="async">'
+                 if has_cover else '<span class="cover-placeholder" aria-hidden="true">♫</span>')
+        cards.append(
+            f'<li><a href="https://t.me/{CHANNEL}/{message_id}">{cover}'
+            f'<span class="track-label">{escape(label)}</span></a></li>'
+        )
+    entries = "".join(cards)
     links = []
     for target, label in ((page - 1, "Précédente"), (page + 1, "Suivante")):
         if 1 <= target <= pages:
             href = escape("/?" + urlencode({"q": query, "page": target}))
             links.append(f'<a href="{href}">{label}</a>')
     navigation = f'<nav aria-label="Pagination"><span>Page {page} / {pages}</span>{"".join(links)}</nav>' if pages > 1 else ""
-    results = f"<ul>{entries}</ul>" if entries else "<p>Aucun morceau trouvé.</p>"
+    results = f'<ul class="tracks">{entries}</ul>' if entries else "<p>Aucun morceau trouvé.</p>"
     html = f"""<!doctype html>
 <html lang="fr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
