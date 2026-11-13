@@ -4,6 +4,7 @@ After=postgresql.service
 
 [Service]
 User=maxxie-web
+EnvironmentFile=-/etc/maxxie-web.env
 WorkingDirectory=/opt/maxxie-web
 ExecStart=/usr/bin/gunicorn --workers 2 --bind 127.0.0.1:8088 catalogue:application
 Restart=on-failure

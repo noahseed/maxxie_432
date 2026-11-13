@@ -5,6 +5,7 @@ from html import escape
 from urllib.parse import parse_qs, urlencode
 
 import psycopg
+from telegram_login import account_markup, auth
 
 PAGE_SIZE = 30
 CHANNEL = os.environ.get("TELEGRAM_CHANNEL", "maxxie_432hz")
@@ -32,6 +33,8 @@ def catalogue(query, page):
 
 
 def application(environ, start_response):
+    if environ["PATH_INFO"].startswith("/auth/"):
+        return auth(environ, start_response)
     if environ["PATH_INFO"] != "/":
         start_response("404 Not Found", [("Content-Type", "text/plain; charset=utf-8")])
         return [b"Page introuvable"]
@@ -61,7 +64,7 @@ def application(environ, start_response):
 <title>Catalogue MP3 · Maxxie 432 Hz</title><link rel="stylesheet" href="/style.css">
 </head><body><main>
 <header><p>Maxxie 432 Hz</p><h1>Catalogue MP3</h1>
-<p>Choisissez un morceau pour l’ouvrir dans Telegram.</p></header>
+<p>Choisissez un morceau pour l’ouvrir dans Telegram.</p>{account_markup(environ)}</header>
 <form role="search" method="get" action="/">
 <label for="q">Rechercher un morceau</label>
 <div><input id="q" name="q" maxlength="160" value="{escape(query)}" placeholder="Artiste ou titre">
