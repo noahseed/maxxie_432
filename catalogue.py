@@ -25,7 +25,7 @@ def catalogue(query, page):
         page = min(page, pages)
         rows = db.execute(
             f"SELECT message_id, label FROM web_catalogue.tracks WHERE {where} "
-            "ORDER BY message_id DESC LIMIT %s OFFSET %s",
+            "ORDER BY lower(label) COLLATE \"fr-FR-x-icu\", message_id DESC LIMIT %s OFFSET %s",
             (*words, PAGE_SIZE, (page - 1) * PAGE_SIZE),
         ).fetchall()
     return rows, total, page, pages
