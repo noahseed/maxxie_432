@@ -7,17 +7,15 @@ import os
 import secrets
 import time
 from http.cookies import SimpleCookie
-from urllib.parse import parse_qs, urlencode
-from urllib.request import Request, urlopen
+from urllib.parse import parse_qs
 
 import jwt
 
 ISSUER = "https://oauth.telegram.org"
 CALLBACK = "https://maxxie432.rondeau-cameira.fr/auth/callback"
 CLIENT_ID = os.getenv("TELEGRAM_CLIENT_ID")
-CLIENT_SECRET = os.getenv("TELEGRAM_CLIENT_SECRET")
 SESSION_KEY = os.getenv("TELEGRAM_SESSION_KEY", "").encode()
-ENABLED = bool(CLIENT_ID and CLIENT_SECRET and len(SESSION_KEY) >= 32)
+ENABLED = bool(CLIENT_ID and len(SESSION_KEY) >= 32)
 KEYS = jwt.PyJWKClient(ISSUER + "/.well-known/jwks.json", timeout=5)
 
 
@@ -73,31 +71,54 @@ def auth(environ, start_response):
             return respond("403 Forbidden")
         return redirect("/", cookie(session_cookie, "", 0))
     if path == "/auth/login" and method == "GET":
-        state, verifier = secrets.token_urlsafe(32), secrets.token_urlsafe(48)
-        challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
-        params = urlencode(dict(client_id=CLIENT_ID, redirect_uri=CALLBACK, response_type="code",
-                                scope="openid", state=state, code_challenge=challenge, code_challenge_method="S256"))
-        return redirect(ISSUER + "/auth?" + params, seal(flow_cookie, [state, verifier], 600))
-    if path != "/auth/callback" or method != "GET":
+        nonce = secrets.token_urlsafe(32)
+        html = f"""<!doctype html><html lang="fr"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Connexion Telegram</title><link rel="stylesheet" href="/style.css">
+<main><h1>Connexion Telegram</h1><p id="status" role="status"></p>
+<button id="login" type="button">Continuer avec Telegram</button>
+<form id="callback" action="/auth/callback" method="post"><input type="hidden" name="id_token"></form>
+<p><a href="/">Retour au catalogue</a></p></main>
+<script src="https://telegram.org/js/telegram-login.js"></script>
+<script>
+document.getElementById("login").onclick = () => {{
+    const status = document.getElementById("status");
+    if (!window.Telegram?.Login) {{
+        status.textContent = "Impossible de charger Telegram. Réessayez.";
+        return;
+    }}
+    Telegram.Login.auth({{client_id: {int(CLIENT_ID)}, nonce: "{nonce}", lang: "fr"}}, result => {{
+        if (!result?.id_token) {{
+            status.textContent = "Connexion Telegram annulée ou indisponible.";
+            return;
+        }}
+        const form = document.getElementById("callback");
+        form.elements.id_token.value = result.id_token;
+        form.submit();
+    }});
+}};
+</script></html>"""
+        start_response("200 OK", [("Cache-Control", "no-store"),
+                                  ("Content-Type", "text/html; charset=utf-8"),
+                                  seal(flow_cookie, nonce, 600)])
+        return [html.encode()]
+    if path != "/auth/callback" or method != "POST":
         return respond("404 Not Found")
     clear_flow = cookie(flow_cookie, "", 0)
-    params = parse_qs(environ["QUERY_STRING"][:8192])
-    flow = read(environ, flow_cookie)
-    code = params.get("code", [""])[0]
-    state = params.get("state", [""])[0]
-    if not flow or not code or not hmac.compare_digest(state.encode(), flow[0].encode()):
-        return respond("400 Bad Request", [clear_flow], "Connexion annulée ou expirée. Revenez au catalogue pour réessayer.")
-    credentials = base64.b64encode(f"{CLIENT_ID}:{CLIENT_SECRET}".encode()).decode()
-    data = urlencode(dict(grant_type="authorization_code", code=code, client_id=CLIENT_ID,
-                          redirect_uri=CALLBACK, code_verifier=flow[1])).encode()
+    nonce = read(environ, flow_cookie)
+    length = environ.get("CONTENT_LENGTH", "")
+    if environ.get("HTTP_ORIGIN") != CALLBACK.split("/auth/")[0]:
+        return respond("403 Forbidden")
+    if not nonce or not length.isascii() or not length.isdecimal() or len(length) > 5 or int(length) > 16384:
+        return respond("400 Bad Request", [clear_flow], "Connexion expirée. Revenez au catalogue pour réessayer.")
     try:
-        request = Request(ISSUER + "/token", data=data, headers={
-            "Authorization": "Basic " + credentials, "Content-Type": "application/x-www-form-urlencoded"})
-        with urlopen(request, timeout=5) as response:
-            token = json.load(response)["id_token"]
+        params = parse_qs(environ["wsgi.input"].read(int(length)).decode())
+        token = params["id_token"][0]
         key = KEYS.get_signing_key_from_jwt(token).key
         claims = jwt.decode(token, key, algorithms=["RS256"], audience=CLIENT_ID, issuer=ISSUER,
-                            options={"require": ["exp", "iat", "sub"]})
+                            options={"require": ["exp", "iat", "sub", "nonce"]})
     except (OSError, KeyError, ValueError, jwt.PyJWTError):
         return respond("502 Bad Gateway", [clear_flow], "Connexion Telegram indisponible. Revenez au catalogue pour réessayer.")
+    if claims["nonce"] != nonce:
+        return respond("400 Bad Request", [clear_flow], "Cette connexion ne correspond pas à la demande.")
     return redirect("/", clear_flow, seal(session_cookie, claims["sub"], 8 * 3600))
