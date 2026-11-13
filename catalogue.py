@@ -1,0 +1,73 @@
+import os
+import re
+import unicodedata
+from html import escape
+from urllib.parse import parse_qs, urlencode
+
+import psycopg
+
+PAGE_SIZE = 30
+CHANNEL = os.environ.get("TELEGRAM_CHANNEL", "maxxie_432hz")
+DATABASE = "dbname=maxxie_bot connect_timeout=3 options='-c statement_timeout=3000'"
+
+
+def normalize(value):
+    text = unicodedata.normalize("NFKD", value.casefold().replace("_", " "))
+    return re.findall(r"\w+", "".join(c for c in text if not unicodedata.combining(c)))
+
+
+def catalogue(query, page):
+    words = normalize(query)
+    where = " AND ".join("strpos(searchable, %s) > 0" for _ in words) or "true"
+    with psycopg.connect(DATABASE) as db:
+        total = db.execute(f"SELECT count(*) FROM web_catalogue.tracks WHERE {where}", words).fetchone()[0]
+        pages = max(1, (total + PAGE_SIZE - 1) // PAGE_SIZE)
+        page = min(page, pages)
+        rows = db.execute(
+            f"SELECT message_id, label FROM web_catalogue.tracks WHERE {where} "
+            "ORDER BY message_id DESC LIMIT %s OFFSET %s",
+            (*words, PAGE_SIZE, (page - 1) * PAGE_SIZE),
+        ).fetchall()
+    return rows, total, page, pages
+
+
+def application(environ, start_response):
+    if environ["PATH_INFO"] != "/":
+        start_response("404 Not Found", [("Content-Type", "text/plain; charset=utf-8")])
+        return [b"Page introuvable"]
+    params = parse_qs(environ["QUERY_STRING"][:2048])
+    query = params.get("q", [""])[0][:160].strip()
+    requested_page = params.get("page", ["1"])[0]
+    page = max(1, int(requested_page)) if re.fullmatch(r"[0-9]{1,8}", requested_page) else 1
+    try:
+        rows, total, page, pages = catalogue(query, page)
+    except psycopg.Error:
+        start_response("503 Service Unavailable", [("Content-Type", "text/plain; charset=utf-8")])
+        return ["Catalogue temporairement indisponible.".encode()]
+    entries = "".join(
+        f'<li><a href="https://t.me/{CHANNEL}/{message_id}">{escape(label)}</a></li>'
+        for message_id, label in rows
+    )
+    links = []
+    for target, label in ((page - 1, "Précédente"), (page + 1, "Suivante")):
+        if 1 <= target <= pages:
+            href = escape("/?" + urlencode({"q": query, "page": target}))
+            links.append(f'<a href="{href}">{label}</a>')
+    navigation = f'<nav aria-label="Pagination"><span>Page {page} / {pages}</span>{"".join(links)}</nav>' if pages > 1 else ""
+    results = f"<ul>{entries}</ul>" if entries else "<p>Aucun morceau trouvé.</p>"
+    html = f"""<!doctype html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Catalogue MP3 · Maxxie 432 Hz</title><link rel="stylesheet" href="/style.css">
+</head><body><main>
+<header><p>Maxxie 432 Hz</p><h1>Catalogue MP3</h1>
+<p>Choisissez un morceau pour l’ouvrir dans Telegram.</p></header>
+<form role="search" method="get" action="/">
+<label for="q">Rechercher un morceau</label>
+<div><input id="q" name="q" maxlength="160" value="{escape(query)}" placeholder="Artiste ou titre">
+<button>Rechercher</button></div></form>
+<p>{total} résultat{'s' if total != 1 else ''}</p>
+{results}{navigation}
+</main></body></html>"""
+    start_response("200 OK", [("Content-Type", "text/html; charset=utf-8")])
+    return [html.encode()]

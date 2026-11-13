@@ -1,0 +1,16 @@
+[Unit]
+Description=Catalogue web Maxxie 432 Hz
+After=postgresql.service
+
+[Service]
+User=maxxie-web
+WorkingDirectory=/opt/maxxie-web
+ExecStart=/usr/bin/gunicorn --workers 2 --bind 127.0.0.1:8088 catalogue:application
+Restart=on-failure
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target
