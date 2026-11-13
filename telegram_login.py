@@ -48,7 +48,7 @@ def account_markup(environ):
         return ""
     if read(environ, "__Host-maxxie-session"):
         return ('<form method="post" action="/auth/logout"><button>Se déconnecter</button></form>')
-    return '<p><a href="/auth/login">Se connecter avec Telegram</a></p>'
+    return '<p><a href="/?connexion=telegram">Se connecter avec Telegram</a></p>'
 
 
 def auth(environ, start_response):
@@ -64,13 +64,15 @@ def auth(environ, start_response):
         return respond("404 Not Found")
 
     path, method = environ["PATH_INFO"], environ["REQUEST_METHOD"]
+    if path == "/auth/login" and method == "GET":
+        return redirect("/?connexion=telegram")
     flow_cookie = "__Host-maxxie-flow"
     session_cookie = "__Host-maxxie-session"
     if path == "/auth/logout" and method == "POST":
         if environ.get("HTTP_ORIGIN") != CALLBACK.split("/auth/")[0]:
             return respond("403 Forbidden")
         return redirect("/", cookie(session_cookie, "", 0))
-    if path == "/auth/login" and method == "GET":
+    if path == "/" and method == "GET":
         nonce = secrets.token_urlsafe(32)
         html = f"""<!doctype html><html lang="fr"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -79,7 +81,7 @@ def auth(environ, start_response):
 <button id="login" type="button">Continuer avec Telegram</button>
 <form id="callback" action="/auth/callback" method="post"><input type="hidden" name="id_token"></form>
 <p><a href="/">Retour au catalogue</a></p></main>
-<script src="https://telegram.org/js/telegram-login.js"></script>
+<script src="https://oauth.telegram.org/js/telegram-login.js?6"></script>
 <script>
 document.getElementById("login").onclick = () => {{
     const status = document.getElementById("status");
@@ -87,7 +89,7 @@ document.getElementById("login").onclick = () => {{
         status.textContent = "Impossible de charger Telegram. Réessayez.";
         return;
     }}
-    Telegram.Login.auth({{client_id: {int(CLIENT_ID)}, nonce: "{nonce}", lang: "fr"}}, result => {{
+    Telegram.Login.auth({{client_id: {int(CLIENT_ID)}, nonce: "{nonce}", scope: [], lang: "fr"}}, result => {{
         if (!result?.id_token) {{
             status.textContent = "Connexion Telegram annulée ou indisponible.";
             return;

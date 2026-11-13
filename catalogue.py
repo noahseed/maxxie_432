@@ -33,6 +33,8 @@ def catalogue(query, page):
 
 
 def application(environ, start_response):
+    if environ["PATH_INFO"] == "/" and environ["QUERY_STRING"] == "connexion=telegram":
+        return auth(environ, start_response)
     if environ["PATH_INFO"].startswith("/auth/"):
         return auth(environ, start_response)
     if environ["PATH_INFO"] != "/":
