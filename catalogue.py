@@ -67,38 +67,69 @@ def application(environ, start_response):
         return ["Catalogue temporairement indisponible.".encode()]
     cards = []
     for message_id, label, has_cover in rows:
-        cover = (f'<img src="/pochette/{message_id}" alt="" loading="lazy" decoding="async">'
-                 if has_cover else '<span class="cover-placeholder" aria-hidden="true">♫</span>')
-        cards.append(
-            f'<li><a href="https://t.me/{CHANNEL}/{message_id}">{cover}'
-            f'<span class="track-label">{escape(label)}</span></a></li>'
+        cover = (
+            f'<img src="/pochette/{message_id}" alt="" loading="lazy" decoding="async">'
+            if has_cover else '<span class="cover-placeholder" aria-hidden="true">♫</span>'
         )
-    entries = "".join(cards)
+        cards.append(f"""        <li>
+          <a href="https://t.me/{CHANNEL}/{message_id}">
+            {cover}
+            <span class="track-label">{escape(label)}</span>
+          </a>
+        </li>""")
     links = []
     for target, label in ((page - 1, "Précédente"), (page + 1, "Suivante")):
         if 1 <= target <= pages:
             href = escape("/?" + urlencode({"q": query, "page": target}))
-            links.append(f'<a href="{href}">{label}</a>')
-    navigation = f'<nav aria-label="Pagination"><span>Page {page} / {pages}</span>{"".join(links)}</nav>' if pages > 1 else ""
-    results = f'<ul class="tracks">{entries}</ul>' if entries else "<p>Aucun morceau trouvé.</p>"
+            links.append(f'        <a href="{href}">{label}</a>')
+
+    sections = []
+    if cards:
+        sections.extend(['      <ul class="tracks">', *cards, "      </ul>"])
+    else:
+        sections.append("      <p>Aucun morceau trouvé.</p>")
+    if pages > 1:
+        sections.extend([
+            '      <nav aria-label="Pagination">',
+            f"        <span>Page {page} / {pages}</span>",
+            *links,
+            "      </nav>",
+        ])
+    results = "\n".join(sections)
+    account = account_markup(environ)
+    account_line = f"\n        {account}" if account else ""
     html = f"""<!doctype html>
-<html lang="fr"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Catalogue MP3 · Maxxie 432 Hz</title><link rel="stylesheet" href="/style.css">
-<link rel="icon" href="/favicon.ico" type="image/x-icon">
-</head><body><main>
-<header><p>Maxxie 432 Hz</p><h1>Catalogue MP3</h1>
-<p>Choisissez un morceau pour l’ouvrir dans Telegram.</p>{account_markup(environ)}</header>
-<form role="search" method="get" action="/">
-<label for="q">Rechercher un morceau</label>
-<div><input id="q" name="q" maxlength="160" value="{escape(query)}" placeholder="Artiste ou titre">
-<button>Rechercher</button></div></form>
-<p>{total} résultat{'s' if total != 1 else ''}</p>
-{results}{navigation}
-<footer style="text-align: center"><p>© <a href="https://www.rondeau-cameira.fr" target="_blank" rel="noopener noreferrer"><span data-copyright-year>2026</span> Sébastien Rondeau Cameira</a></p></footer>
-</main>
-<script defer src="/copyright.js"></script>
-</body></html>"""
+<html lang="fr">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Catalogue MP3 · Maxxie 432 Hz</title>
+    <link rel="stylesheet" href="/style.css">
+    <link rel="icon" href="/favicon.ico" type="image/x-icon">
+  </head>
+  <body>
+    <main>
+      <header>
+        <p>Maxxie 432 Hz</p>
+        <h1>Catalogue MP3</h1>
+        <p>Choisissez un morceau pour l’ouvrir dans Telegram.</p>{account_line}
+      </header>
+      <form role="search" method="get" action="/">
+        <label for="q">Rechercher un morceau</label>
+        <div>
+          <input id="q" name="q" maxlength="160" value="{escape(query)}" placeholder="Artiste ou titre">
+          <button>Rechercher</button>
+        </div>
+      </form>
+      <p>{total} résultat{'s' if total != 1 else ''}</p>
+{results}
+      <footer class="copyright-footer">
+        <p>© <a href="https://www.rondeau-cameira.fr" target="_blank" rel="noopener noreferrer"><span data-copyright-year>2026</span> Sébastien Rondeau Cameira</a></p>
+      </footer>
+    </main>
+    <script defer src="/copyright.js"></script>
+  </body>
+</html>"""
     start_response("200 OK", [("Content-Type", "text/html; charset=utf-8"),
                               ("Cache-Control", "private, no-store")])
     return [html.encode()]
