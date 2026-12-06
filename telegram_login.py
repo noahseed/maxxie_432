@@ -7,7 +7,7 @@ import os
 import secrets
 import time
 from html import escape
-from http.cookies import SimpleCookie
+from http.cookies import CookieError, SimpleCookie
 from urllib.parse import parse_qs
 
 
@@ -32,13 +32,23 @@ def seal(name, data, lifetime):
 def read(environ, name):
     try:
         cookies = SimpleCookie(environ.get("HTTP_COOKIE", ""))
-        payload, signature = cookies[name].value.split(".", 1)
+        morsel = cookies.get(name)
+        if morsel is None:
+            return None
+        payload, separator, signature = morsel.value.partition(".")
+        if not separator or not payload or not payload.isascii() or not signature.isascii():
+            return None
         expected = hmac.new(SESSION_KEY, f"{name}:{payload}".encode(), "sha256").hexdigest()
-        if hmac.compare_digest(signature, expected):
-            expires, data = json.loads(base64.urlsafe_b64decode(payload))
-            if expires >= time.time():
-                return data
-    except (KeyError, ValueError):
+        if not hmac.compare_digest(signature, expected):
+            return None
+
+        decoded = json.loads(base64.b64decode(payload, altchars=b"-_", validate=True))
+        if not isinstance(decoded, list) or len(decoded) != 2:
+            return None
+        expires, data = decoded
+        if type(expires) is int and isinstance(data, str) and data and expires >= time.time():
+            return data
+    except (CookieError, ValueError):
         pass
     return None
 
