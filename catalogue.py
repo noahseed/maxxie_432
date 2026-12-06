@@ -95,11 +95,9 @@ def application(environ, start_response):
 <button>Rechercher</button></div></form>
 <p>{total} résultat{'s' if total != 1 else ''}</p>
 {results}{navigation}
-<footer style="text-align: center"><p>© <a href="https://www.rondeau-cameira.fr" target="_blank" rel="noopener noreferrer"><span id="copyright-year"></span> Sébastien Rondeau Cameira</a></p></footer>
+<footer style="text-align: center"><p>© <a href="https://www.rondeau-cameira.fr" target="_blank" rel="noopener noreferrer"><span data-copyright-year>2026</span> Sébastien Rondeau Cameira</a></p></footer>
 </main>
-<script>
-document.getElementById("copyright-year").textContent = new Date().getFullYear();
-</script>
+<script defer src="/copyright.js"></script>
 </body></html>"""
     start_response("200 OK", [("Content-Type", "text/html; charset=utf-8"),
                               ("Cache-Control", "private, no-store")])
