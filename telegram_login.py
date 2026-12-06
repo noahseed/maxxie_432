@@ -89,16 +89,32 @@ def auth(environ, start_response):
     if path == "/" and method == "GET":
         flow = secrets.token_urlsafe(32)
         url = CALLBACK + "?state=" + flow
-        html = f"""<!doctype html><html lang="fr"><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Connexion Telegram</title><link rel="stylesheet" href="/style.css">
-<link rel="icon" href="/favicon.ico" type="image/x-icon">
-<main><h1>Connexion Telegram</h1><p id="status" role="status"></p>
-<script async src="https://telegram.org/js/telegram-widget.js?22"
- data-telegram-login="Maxxie_432Hz_Bot" data-size="large" data-auth-url="{escape(url)}"></script>
-<footer style="text-align: center"><p>© <a href="https://www.rondeau-cameira.fr" target="_blank" rel="noopener noreferrer"><span data-copyright-year>2026</span> Sébastien Rondeau Cameira</a></p></footer>
-</main>
-<script defer src="/copyright.js"></script>
+        html = f"""<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Connexion Telegram</title>
+    <link rel="stylesheet" href="/style.css">
+    <link rel="icon" href="/favicon.ico" type="image/x-icon">
+  </head>
+  <body>
+    <main>
+      <h1>Connexion Telegram</h1>
+      <p id="status" role="status"></p>
+      <script
+        async
+        src="https://telegram.org/js/telegram-widget.js?22"
+        data-telegram-login="Maxxie_432Hz_Bot"
+        data-size="large"
+        data-auth-url="{escape(url)}"
+      ></script>
+      <footer class="copyright-footer">
+        <p>© <a href="https://www.rondeau-cameira.fr" target="_blank" rel="noopener noreferrer"><span data-copyright-year>2026</span> Sébastien Rondeau Cameira</a></p>
+      </footer>
+    </main>
+    <script defer src="/copyright.js"></script>
+  </body>
 </html>"""
         start_response("200 OK", [("Cache-Control", "no-store"),
                                   ("Content-Type", "text/html; charset=utf-8"),
